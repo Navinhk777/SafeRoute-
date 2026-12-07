@@ -108,6 +108,7 @@ export default function SOS() {
         type="button"
         className="sos-floating-button"
         aria-haspopup="dialog"
+        aria-label="Open emergency SOS"
         onClick={openSOS}
       >
         SOS

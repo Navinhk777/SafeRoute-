@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { LngLatBounds, Map, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { LngLatBounds, Map, Marker, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { densify, distanceAhead, locateOnRoute, segmentLengths } from "./geo";
@@ -39,10 +39,11 @@ function liveDot() {
   return el;
 }
 
-const MapView = forwardRef(function MapView(_, ref) {
+const MapView = forwardRef(function MapView({ communityReports = [] }, ref) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef([]);
+  const communityMarkersRef = useRef([]);
   const youRef = useRef(null);
   const routeIdsRef = useRef([]);
   const routesRef = useRef([]); // the routes currently on the map
@@ -220,6 +221,34 @@ const MapView = forwardRef(function MapView(_, ref) {
       mapRef.current.fitBounds(bounds, { padding: { top: 100, bottom: 420, left: 36, right: 36 } });
     }
   }
+
+
+  useEffect(() => {
+    const map = mapRef.current;
+    communityMarkersRef.current.forEach((marker) => marker.remove());
+    communityMarkersRef.current = [];
+    if (!map) return;
+
+    communityMarkersRef.current = communityReports
+      .filter((report) => Number.isFinite(Number(report.latitude)) && Number.isFinite(Number(report.longitude)))
+      .map((report) => {
+        const element = document.createElement("button");
+        element.type = "button";
+        const severity = Math.min(5, Math.max(1, Number(report.severity) || 3));
+        element.className = `community-marker severity-${severity}`;
+        element.setAttribute("aria-label", `${report.report_type || "Community report"}, rating ${severity} out of 5`);
+        const detail = [report.report_type || "Community report", `Rating ${severity}/5`, report.description].filter(Boolean).join(" · ");
+        return new Marker({ element })
+          .setLngLat([Number(report.longitude), Number(report.latitude)])
+          .setPopup(new Popup({ offset: 12, closeButton: true, maxWidth: "260px" }).setText(detail))
+          .addTo(map);
+      });
+
+    return () => {
+      communityMarkersRef.current.forEach((marker) => marker.remove());
+      communityMarkersRef.current = [];
+    };
+  }, [communityReports]);
 
   useImperativeHandle(ref, () => ({ showRoutes, findMe, highlightRoute, showAllRoutes, startTracking, stopTracking, endJourney }));
   return <div ref={containerRef} className="map-canvas" aria-label="Map showing your route" />;

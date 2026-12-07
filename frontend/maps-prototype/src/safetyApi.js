@@ -1,7 +1,6 @@
 // Talks to the SafeRoute scoring backend (the /score-route endpoint).
 import { samplePoints } from "./geo";
-
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
+import { apiFetch } from "./api";
 
 // Demo data is only used when the database has no community reports.
 // Set VITE_USE_DEMO_REPORTS=false to disable that fallback.
@@ -39,9 +38,7 @@ export function demoReports() {
 }
 
 async function fetchCommunityReports() {
-  const response = await fetch(`${BACKEND}/safety-reports/?skip=0&limit=100`);
-  if (!response.ok) throw new Error(`Could not load reports (${response.status})`);
-  const savedReports = await response.json();
+  const savedReports = await apiFetch("/safety-reports/?skip=0&limit=100");
   return savedReports.map((report) => ({
     latitude: report.latitude,
     longitude: report.longitude,
@@ -53,17 +50,14 @@ async function fetchCommunityReports() {
 
 // Ask the backend to score one route. `coords` are [lng, lat]; the backend wants [lat, lng].
 export async function scoreRoute(coords, reports) {
-  const response = await fetch(`${BACKEND}/score-route`, {
+  return apiFetch("/score-route", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       route_points: samplePoints(coords, 150).map(([lng, lat]) => [lat, lng]),
       reports,
       current_hour: new Date().getHours(),
     }),
   });
-  if (!response.ok) throw new Error(`Scoring failed (${response.status})`);
-  return response.json();
 }
 
 // Score every route. Returns an array with a result object or null for each route.
