@@ -52,10 +52,17 @@ def get_safety_reports(
     limit: int = Query(default=100, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    return (
-        db.query(SafetyReport)
-        .order_by(SafetyReport.created_at.desc(), SafetyReport.id.desc())
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
+    try:
+        return (
+            db.query(SafetyReport)
+            .order_by(SafetyReport.created_at.desc(), SafetyReport.id.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not retrieve safety reports",
+        ) from error

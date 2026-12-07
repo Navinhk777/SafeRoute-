@@ -3,9 +3,10 @@ import { samplePoints } from "./geo";
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
-// Until real community reports exist, the app can use clearly-labelled DEMO reports
-// so the scoring can be shown working. Set VITE_USE_DEMO_REPORTS=false to turn this off.
-export const USING_DEMO_REPORTS = import.meta.env.VITE_USE_DEMO_REPORTS !== "false";
+// Demo data is only used when the database has no community reports.
+// Set VITE_USE_DEMO_REPORTS=false to disable that fallback.
+const ALLOW_DEMO_REPORTS = import.meta.env.VITE_USE_DEMO_REPORTS !== "false";
+export let USING_DEMO_REPORTS = false;
 
 // DEMO DATA ONLY. These are NOT real incidents or real reports.
 // [latitude, longitude, severity, type, age in days]
@@ -37,6 +38,19 @@ export function demoReports() {
   }));
 }
 
+async function fetchCommunityReports() {
+  const response = await fetch(`${BACKEND}/safety-reports/?skip=0&limit=100`);
+  if (!response.ok) throw new Error(`Could not load reports (${response.status})`);
+  const savedReports = await response.json();
+  return savedReports.map((report) => ({
+    latitude: report.latitude,
+    longitude: report.longitude,
+    severity: report.severity <= 2 ? "low" : report.severity === 3 ? "medium" : "high",
+    type: report.report_type,
+    timestamp: report.created_at,
+  }));
+}
+
 // Ask the backend to score one route. `coords` are [lng, lat]; the backend wants [lat, lng].
 export async function scoreRoute(coords, reports) {
   const response = await fetch(`${BACKEND}/score-route`, {
@@ -54,7 +68,17 @@ export async function scoreRoute(coords, reports) {
 
 // Score every route. Returns an array with a result object or null for each route.
 export async function scoreAll(routes) {
-  const reports = USING_DEMO_REPORTS ? demoReports() : [];
+  let reports;
+  try {
+    reports = await fetchCommunityReports();
+  } catch (error) {
+    if (!ALLOW_DEMO_REPORTS) throw error;
+    reports = [];
+  }
+
+  USING_DEMO_REPORTS = reports.length === 0 && ALLOW_DEMO_REPORTS;
+  if (USING_DEMO_REPORTS) reports = demoReports();
+
   const results = await Promise.allSettled(routes.map((r) => scoreRoute(r.coords, reports)));
   if (results.every((r) => r.status === "rejected")) throw new Error("Scoring service unavailable");
   return results.map((r) => (r.status === "fulfilled" ? r.value : null));
