@@ -1,14 +1,18 @@
+import os
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.models import SafetyReport
 from app.routers.auth import router as auth_router
-from app.routers.safety_reports import get_db, router as safety_reports_router
-from darkspot_ai import assess_dark_spot
+from app.routers.safety_reports import (
+    assess_photo_upload,
+    get_db,
+    router as safety_reports_router,
+)
 from safety_scoring import calculate_route_safety
 
 
@@ -18,12 +22,18 @@ app = FastAPI(
     version="1.0",
 )
 
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -96,27 +106,4 @@ def score_route(
 
 @app.post("/assess-dark-spot")
 async def assess_dark_spot_endpoint(file: UploadFile = File(...)):
-    allowed_types = ["image/jpeg", "image/png", "image/webp"]
-
-    if file.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=400,
-            detail="Upload JPG, PNG or WEBP only.",
-        )
-
-    image_bytes = await file.read()
-
-    if len(image_bytes) > 8 * 1024 * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail="Image must be smaller than 8 MB.",
-        )
-
-    try:
-        return assess_dark_spot(image_bytes)
-    except Exception as error:
-        print("DARKSPOT AI ERROR:", repr(error))
-        raise HTTPException(
-            status_code=502,
-            detail="Photo assessment failed. Check backend terminal.",
-        ) from error
+    return await assess_photo_upload(file)
