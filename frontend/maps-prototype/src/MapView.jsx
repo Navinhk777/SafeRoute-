@@ -236,8 +236,8 @@ const MapView = forwardRef(function MapView({ communityReports = [] }, ref) {
         element.type = "button";
         const severity = Math.min(5, Math.max(1, Number(report.severity) || 3));
         element.className = `community-marker severity-${severity}`;
-        element.setAttribute("aria-label", `${report.report_type || "Community report"}, rating ${severity} out of 5`);
-        const detail = [report.report_type || "Community report", `Rating ${severity}/5`, report.description].filter(Boolean).join(" · ");
+        element.setAttribute("aria-label", `${report.typeLabel}, rating ${severity} out of 5`);
+        const detail = [report.typeLabel, `Rating ${severity}/5`, report.description].filter(Boolean).join(" · ");
         return new Marker({ element })
           .setLngLat([Number(report.longitude), Number(report.latitude)])
           .setPopup(new Popup({ offset: 12, closeButton: true, maxWidth: "260px" }).setText(detail))

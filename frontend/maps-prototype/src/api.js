@@ -20,6 +20,7 @@ export async function apiFetch(path, options = {}) {
   return result;
 }
 
+export const loadReportTypes = () => apiFetch("/safety-reports/types");
 export const loadSafetyReports = () => apiFetch("/safety-reports/?skip=0&limit=100");
 export const createSafetyReport = (report) => apiFetch("/safety-reports/", { method: "POST", body: JSON.stringify(report) });
 export function assessDarkSpot(file) {

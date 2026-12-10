@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthScreen from "./pages/AuthScreen";
 import SOS from "./SOS";
 import JourneyPlanner from "./pages/JourneyPlanner";
 import DashboardPage from "./pages/Dashboard";
 import ReportsPage from "./pages/Reports";
-import { loadSafetyReports } from "./api";
+import { loadReportTypes, loadSafetyReports } from "./api";
 import "./shell.css";
 
 const TOKEN_KEY = "saferoute.accessToken";
@@ -17,8 +17,28 @@ export default function App() {
   });
   const [demoMode, setDemoMode] = useState(false);
   const [page, setPage] = useState("dashboard");
-  const [reports, setReports] = useState([]);
+  const [reportTypes, setReportTypes] = useState({});
+  const [typeError, setTypeError] = useState("");
+  const [savedReports, setReports] = useState([]);
   const [reportError, setReportError] = useState("");
+
+  const reports = useMemo(() => savedReports.map(report => ({
+    ...report,
+    typeLabel: Object.hasOwn(reportTypes, report.report_type)
+      ? reportTypes[report.report_type]
+      : report.report_type?.replaceAll("_", " ") || "Community report",
+  })), [savedReports, reportTypes]);
+
+  const refreshTypes = useCallback(async () => {
+    try {
+      const types = await loadReportTypes();
+      if (!Object.keys(types).length) throw new Error("No report types are available.");
+      setReportTypes(types);
+      setTypeError("");
+    } catch (error) {
+      setTypeError(error.message || "Could not load report types.");
+    }
+  }, []);
 
   const refreshReports = useCallback(async () => {
     try {
@@ -30,8 +50,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (session || demoMode) refreshReports();
-  }, [session, demoMode, refreshReports]);
+    if (session || demoMode) {
+      refreshReports();
+      refreshTypes();
+    }
+  }, [session, demoMode, refreshReports, refreshTypes]);
 
   function onAuthenticated(result, email) {
     localStorage.setItem(TOKEN_KEY, result.access_token);
@@ -71,7 +94,7 @@ export default function App() {
         {reportError && <div className="shell-notice" role="status">Community reports could not be loaded: {reportError}</div>}
         {page === "dashboard" && <DashboardPage email={email} reports={reports} setPage={setPage} />}
         {page === "planner" && <JourneyPlanner reports={reports} />}
-        {page === "reports" && <ReportsPage reports={reports} onRefresh={refreshReports} onSaved={refreshReports} />}
+        {page === "reports" && <ReportsPage reports={reports} reportTypes={reportTypes} typeError={typeError} onRetryTypes={refreshTypes} onRefresh={refreshReports} onSaved={refreshReports} />}
         <footer className="product-footer"><span>SafeRoute · Bengaluru</span><span>Community safety estimates are not guarantees.</span></footer>
       </div>
       <SOS />
