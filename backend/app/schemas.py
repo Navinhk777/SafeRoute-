@@ -160,3 +160,18 @@ class VolunteerProfileResponse(BaseModel):
     is_available: bool = False
     is_verified: bool = False
     updated_at: Optional[datetime] = None
+
+
+class AdminVolunteerSummary(BaseModel):
+    user_id: str
+    is_available: bool
+    is_verified: bool
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AdminVolunteerVerificationUpdate(BaseModel):
+    is_verified: bool
