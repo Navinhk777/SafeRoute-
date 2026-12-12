@@ -97,7 +97,11 @@ export default function AssistancePage({ demoMode = false }) {
     setAvailabilityBusy(true);
     setNotice("");
     try {
-      const profile = await updateVolunteerAvailability(nextValue);
+      let location = null;
+      if (nextValue) {
+        location = await getCurrentLocation();
+      }
+      const profile = await updateVolunteerAvailability(nextValue, location);
       setVolunteerProfile(profile);
       setNoticeType("success");
       setNotice(nextValue ? "You are now marked as available for nearby assistance requests." : "You are now unavailable and will not receive new assistance opportunities.");
