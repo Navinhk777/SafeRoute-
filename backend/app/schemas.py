@@ -152,6 +152,16 @@ class OpenAssistanceRequestResponse(BaseModel):
 
 class VolunteerAvailabilityUpdate(BaseModel):
     is_available: bool
+    latitude: Optional[float] = Field(default=None, ge=12.70, le=13.20)
+    longitude: Optional[float] = Field(default=None, ge=77.30, le=77.90)
+
+    @model_validator(mode="after")
+    def validate_availability_location(self):
+        if self.is_available and (self.latitude is None or self.longitude is None):
+            raise ValueError("Current coordinates are required when going available")
+        if not self.is_available and (self.latitude is not None or self.longitude is not None):
+            raise ValueError("Coordinates must not be sent when going unavailable")
+        return self
 
 
 class VolunteerProfileResponse(BaseModel):
