@@ -56,7 +56,7 @@ def _auth_settings() -> tuple[str, str]:
     return supabase_url, api_key
 
 
-def _ensure_volunteer_profile(user_id: str) -> None:
+def _ensure_volunteer_profile(user_id: str, email: str | None = None) -> None:
     """Create an opted-in volunteer profile once; it starts unavailable."""
     db = SessionLocal()
     try:
@@ -64,7 +64,10 @@ def _ensure_volunteer_profile(user_id: str) -> None:
             VolunteerProfile.user_id == user_id
         ).first()
         if profile is None:
-            db.add(VolunteerProfile(user_id=user_id, is_available=False))
+            db.add(VolunteerProfile(user_id=user_id, email=email, is_available=False))
+            db.commit()
+        elif email and profile.email != email:
+            profile.email = email
             db.commit()
     except SQLAlchemyError:
         db.rollback()
@@ -120,7 +123,7 @@ def _auth_post(path: str, credentials: AuthCredentials) -> dict:
     user = result.get("user") or {}
     metadata = user.get("user_metadata") or {}
     if user.get("id") and metadata.get("saferoute_volunteer_opt_in") is True:
-        _ensure_volunteer_profile(user["id"])
+        _ensure_volunteer_profile(user["id"], user.get("email"))
     return result
 
 
