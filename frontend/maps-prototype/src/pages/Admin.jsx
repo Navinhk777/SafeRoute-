@@ -62,7 +62,7 @@ export default function AdminPage() {
             {volunteers.map((volunteer) => (
               <article className="admin-volunteer-row" key={volunteer.user_id}>
                 <div>
-                  <strong>Volunteer registration</strong>
+                  <strong>{volunteer.email || "Email not available"}</strong>
                   <small>Registered: {formatDate(volunteer.created_at)}</small>
                   <small>Account reference: {volunteer.user_id.slice(0, 8)}…</small>
                 </div>
