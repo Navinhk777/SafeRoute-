@@ -48,6 +48,9 @@ def update_volunteer_verification(
     user: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    if user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="An admin cannot verify their own volunteer profile")
+
     profile = (
         db.query(VolunteerProfile)
         .filter(VolunteerProfile.user_id == user_id)
