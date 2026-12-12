@@ -675,3 +675,39 @@
     box-shadow: none;
   }
 }
+
+
+/* Optional volunteer registration checkbox */
+.auth-volunteer-opt-in {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 11px !important;
+  padding: 12px 13px;
+  border: 1px solid var(--auth-line, #e8e6dd);
+  border-radius: 10px;
+  background: rgba(237, 242, 233, .45);
+  cursor: pointer;
+}
+.auth-form .auth-volunteer-opt-in input {
+  width: 17px;
+  min-height: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--auth-sage, #718e7d);
+}
+.auth-volunteer-opt-in span {
+  display: grid;
+  gap: 4px;
+}
+.auth-volunteer-opt-in strong {
+  color: var(--auth-ink, #343a35);
+  font-size: 13px;
+  font-weight: 650;
+}
+.auth-volunteer-opt-in small {
+  color: var(--auth-muted, #7b8178);
+  font-size: 12px;
+  line-height: 1.45;
+}
