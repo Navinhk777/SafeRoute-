@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import AssistanceRequest
+from app.models import AssistanceRequest, VolunteerProfile
 from app.schemas import (
     AssistanceRequestCreate,
     AssistanceRequestResponse,
@@ -65,6 +65,20 @@ def require_user(authorization: str | None = Header(default=None)) -> dict:
     return user
 
 
+
+def _is_eligible_volunteer(db: Session, user_id: str) -> bool:
+    profile = (
+        db.query(VolunteerProfile)
+        .filter(
+            VolunteerProfile.user_id == user_id,
+            VolunteerProfile.is_available.is_(True),
+            VolunteerProfile.is_verified.is_(True),
+        )
+        .first()
+    )
+    return profile is not None
+
+
 def _not_found():
     raise HTTPException(status_code=404, detail="Assistance request not found")
 
@@ -112,6 +126,8 @@ def list_open_requests(
     db: Session = Depends(get_db),
 ):
     _set_private_headers(response)
+    if not _is_eligible_volunteer(db, user["id"]):
+        return []
     return (
         db.query(AssistanceRequest)
         .filter(
@@ -154,6 +170,11 @@ def accept_request(
     db: Session = Depends(get_db),
 ):
     _set_private_headers(response)
+    if not _is_eligible_volunteer(db, user["id"]):
+        raise HTTPException(
+            status_code=403,
+            detail="Only verified, available volunteers can accept assistance requests",
+        )
     result = db.execute(
         update(AssistanceRequest)
         .where(
