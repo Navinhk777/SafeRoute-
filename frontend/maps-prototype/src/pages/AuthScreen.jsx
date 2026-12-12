@@ -4,12 +4,14 @@ import "../auth.css";
 
 export default function AuthScreen({ onAuthenticated, onDemo }) {
   const [mode, setMode] = useState("login");
+  const [volunteerOptIn, setVolunteerOptIn] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("status");
   const [busy, setBusy] = useState(false);
 
   function changeMode(nextMode) {
     setMode(nextMode);
+    setVolunteerOptIn(false);
     setMessage("");
     setMessageType("status");
   }
@@ -29,7 +31,7 @@ export default function AuthScreen({ onAuthenticated, onDemo }) {
 
     setBusy(true);
     try {
-      const result = mode === "login" ? await login(email, password) : await register(email, password);
+      const result = mode === "login" ? await login(email, password) : await register(email, password, volunteerOptIn);
       if (!result.access_token) {
         changeMode("login");
         setMessageType("status");
@@ -68,6 +70,20 @@ export default function AuthScreen({ onAuthenticated, onDemo }) {
             <label>Email address<input type="email" name="email" autoComplete="email" placeholder="you@example.com" maxLength={320} required /></label>
             <label>Password<input type="password" name="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" minLength={8} maxLength={128} required /></label>
             {mode === "register" && <label>Confirm password<input type="password" name="confirmPassword" autoComplete="new-password" placeholder="Enter it again" minLength={8} maxLength={128} required /></label>}
+            {mode === "register" && (
+              <label className="auth-volunteer-opt-in">
+                <input
+                  type="checkbox"
+                  name="volunteerOptIn"
+                  checked={volunteerOptIn}
+                  onChange={(event) => setVolunteerOptIn(event.target.checked)}
+                />
+                <span>
+                  <strong>I want to register as a SafeRoute volunteer</strong>
+                  <small>This is optional. You can choose when to be available later.</small>
+                </span>
+              </label>
+            )}
             <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
           </form>
           {message && <p className={`auth-message ${messageType}`} role={messageType === "error" ? "alert" : "status"} aria-live={messageType === "error" ? "assertive" : "polite"}>{message}</p>}
