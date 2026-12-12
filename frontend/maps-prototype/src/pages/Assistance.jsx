@@ -6,6 +6,8 @@ import {
   createAssistanceRequest,
   loadMyAssistanceRequests,
   loadOpenAssistanceRequests,
+  loadVolunteerProfile,
+  updateVolunteerAvailability,
   markAssistanceUnsuccessful,
   updateAssistanceLocation,
 } from "../api";
@@ -44,6 +46,8 @@ function getCurrentLocation() {
 export default function AssistancePage({ demoMode = false }) {
   const [myRequests, setMyRequests] = useState([]);
   const [openRequests, setOpenRequests] = useState([]);
+  const [volunteerProfile, setVolunteerProfile] = useState(undefined);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [message, setMessage] = useState("I need assistance");
   const [volunteerName, setVolunteerName] = useState("");
   const [volunteerPhone, setVolunteerPhone] = useState("");
@@ -59,12 +63,14 @@ export default function AssistancePage({ demoMode = false }) {
   const refresh = useCallback(async () => {
     if (!localStorage.getItem("saferoute.accessToken")) return;
     try {
-      const [mine, open] = await Promise.all([
+      const [mine, open, profile] = await Promise.all([
         loadMyAssistanceRequests(),
         loadOpenAssistanceRequests(),
+        loadVolunteerProfile(),
       ]);
       setMyRequests(mine);
       setOpenRequests(open);
+      setVolunteerProfile(profile);
       setNotice("");
     } catch (error) {
       setNoticeType("error");
@@ -85,6 +91,24 @@ export default function AssistancePage({ demoMode = false }) {
 
   const myActiveRequest = myRequests.find((item) => item.requester_id === userId && ["open", "accepted"].includes(item.status));
   const acceptedVolunteerRequest = myRequests.find((item) => item.accepted_volunteer_id === userId && item.status === "accepted");
+
+
+  async function changeAvailability(nextValue) {
+    setAvailabilityBusy(true);
+    setNotice("");
+    try {
+      const profile = await updateVolunteerAvailability(nextValue);
+      setVolunteerProfile(profile);
+      setNoticeType("success");
+      setNotice(nextValue ? "You are now marked as available for nearby assistance requests." : "You are now unavailable and will not receive new assistance opportunities.");
+      await refresh();
+    } catch (error) {
+      setNoticeType("error");
+      setNotice(error.message || "Could not update volunteer availability.");
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  }
 
   async function requestHelp(event) {
     event.preventDefault();
@@ -232,6 +256,22 @@ export default function AssistancePage({ demoMode = false }) {
       </div>}
       {myActiveRequest && <button className="product-secondary assistance-cancel" disabled={busyId === myActiveRequest.id} onClick={() => changeStatus(myActiveRequest.id, "cancel")}>Cancel request</button>}
     </section>}
+
+
+    <section className="product-card volunteer-management-card">
+      <div className="dashboard-section-title compact">
+        <div><p className="product-eyebrow">VOLUNTEER PROFILE</p><h2>Availability management</h2></div>
+        {volunteerProfile?.registered && <span className={`assistance-status ${volunteerProfile.is_available ? "status-accepted" : ""}`}>{volunteerProfile.is_available ? "Available" : "Unavailable"}</span>}
+      </div>
+      {volunteerProfile === undefined ? <p className="product-muted">Checking your volunteer registration…</p> :
+        !volunteerProfile?.registered ? <p className="product-muted">You are not registered as a SafeRoute volunteer. To join, sign out and create an account with the volunteer registration option selected.</p> :
+        !volunteerProfile.is_verified ? <div className="volunteer-verification-note"><strong>Verification pending</strong><p>Your volunteer profile is registered, but it has not been verified yet. Availability will remain OFF until SafeRoute verifies your profile. You can still use SafeRoute to request help.</p></div> :
+        <div className="volunteer-availability-control">
+          <div><strong>{volunteerProfile.is_available ? "You can receive new assistance opportunities" : "You are not receiving new assistance opportunities"}</strong><p className="product-muted">Turn availability on only when you are willing and able to help someone nearby.</p></div>
+          <button className={volunteerProfile.is_available ? "product-secondary" : "product-primary"} disabled={availabilityBusy} onClick={() => changeAvailability(!volunteerProfile.is_available)}>{availabilityBusy ? "Updating…" : volunteerProfile.is_available ? "Go unavailable" : "Go available"}</button>
+        </div>
+      }
+    </section>
 
     <section className="assistance-volunteer-section"><div className="dashboard-section-title"><div><p className="product-eyebrow">VOLUNTEER</p><h2>Requests needing help</h2></div><span className="report-count">{openRequests.length} open</span></div>
       {openRequests.length > 0 && <div className="product-card volunteer-profile"><strong>Volunteer details shown to the requester when you accept</strong><div><label>Your name<input value={volunteerName} onChange={(event) => setVolunteerName(event.target.value)} maxLength={80} placeholder="Name" /></label><label>Phone number<input value={volunteerPhone} onChange={(event) => setVolunteerPhone(event.target.value)} type="tel" maxLength={24} placeholder="+91 …" /></label></div></div>}
