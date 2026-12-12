@@ -6,6 +6,7 @@ import {
   createAssistanceRequest,
   loadMyAssistanceRequests,
   loadOpenAssistanceRequests,
+  getCurrentLocation,
   loadVolunteerProfile,
   updateVolunteerAvailability,
   markAssistanceUnsuccessful,
@@ -30,17 +31,6 @@ function when(value) {
 
 function directionsUrl(latitude, longitude) {
   return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=walking`;
-}
-
-function getCurrentLocation() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("Location is not available in this browser."));
-    navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-      (error) => reject(new Error(error.code === 1 ? "Allow location access to continue." : "Could not get your current location. Try again.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
-  });
 }
 
 export default function AssistancePage({ demoMode = false }) {
@@ -268,8 +258,8 @@ export default function AssistancePage({ demoMode = false }) {
         {volunteerProfile?.registered && <span className={`assistance-status ${volunteerProfile.is_available ? "status-accepted" : ""}`}>{volunteerProfile.is_available ? "Available" : "Unavailable"}</span>}
       </div>
       {volunteerProfile === undefined ? <p className="product-muted">Checking your volunteer registration…</p> :
-        !volunteerProfile?.registered ? <p className="product-muted">You are not registered as a SafeRoute volunteer. To join, sign out and create an account with the volunteer registration option selected.</p> :
-        !volunteerProfile.is_verified ? <div className="volunteer-verification-note"><strong>Verification pending</strong><p>Your volunteer profile is registered, but it has not been verified yet. Availability will remain OFF until SafeRoute verifies your profile. You can still use SafeRoute to request help.</p></div> :
+        !volunteerProfile?.registered ? <p className="product-muted">You are not registered as a SafeRoute volunteer. Open Volunteer to register with your current account.</p> :
+        !volunteerProfile.is_verified ? <div className="volunteer-verification-note"><strong>{volunteerProfile.approval_status === "rejected" ? "Application rejected" : "Verification pending"}</strong><p>Your volunteer profile is registered, but it has not been verified yet. Availability will remain OFF until SafeRoute verifies your profile. You can still use SafeRoute to request help.</p></div> :
         <div className="volunteer-availability-control">
           <div><strong>{volunteerProfile.is_available ? "You can receive new assistance opportunities" : "You are not receiving new assistance opportunities"}</strong><p className="product-muted">Turn availability on only when you are willing and able to help someone nearby.</p></div>
           <button className={volunteerProfile.is_available ? "product-secondary" : "product-primary"} disabled={availabilityBusy} onClick={() => changeAvailability(!volunteerProfile.is_available)}>{availabilityBusy ? "Updating…" : volunteerProfile.is_available ? "Go unavailable" : "Go available"}</button>

@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, Field, field_validator, model_validator
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 
 REPORT_TYPES = {
@@ -151,7 +151,8 @@ class OpenAssistanceRequestResponse(BaseModel):
 
 
 class VolunteerAvailabilityUpdate(BaseModel):
-    is_available: bool
+    model_config = ConfigDict(extra="forbid")
+    is_available: StrictBool
     latitude: Optional[float] = Field(default=None, ge=12.70, le=13.20)
     longitude: Optional[float] = Field(default=None, ge=77.30, le=77.90)
 
@@ -166,6 +167,11 @@ class VolunteerAvailabilityUpdate(BaseModel):
 
 class VolunteerProfileResponse(BaseModel):
     registered: bool
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    area: Optional[str] = None
+    skills: Optional[str] = None
+    approval_status: Literal["pending", "approved", "rejected"] = "pending"
     user_id: Optional[str] = None
     is_available: bool = False
     is_verified: bool = False
@@ -185,4 +191,17 @@ class AdminVolunteerSummary(BaseModel):
 
 
 class AdminVolunteerVerificationUpdate(BaseModel):
-    is_verified: bool
+    is_verified: StrictBool
+    reject: StrictBool = False
+
+
+_SINGLE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029]+$"
+
+
+class VolunteerDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    full_name: str = Field(min_length=2, max_length=80, pattern=_SINGLE_LINE)
+    phone: str = Field(pattern=r"^\+?[0-9]{7,15}$")
+    area: str = Field(min_length=2, max_length=80, pattern=_SINGLE_LINE)
+    skills: str = Field(default="", max_length=300, pattern=r"^[^\x00]*$")

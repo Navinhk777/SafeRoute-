@@ -26,13 +26,13 @@ export default function AdminPage() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  async function verifyVolunteer(userId) {
+  async function reviewVolunteer(userId, approve) {
     setBusyId(userId);
     setNotice("");
     try {
-      await setVolunteerVerification(userId, true);
-      setNotice("Volunteer verified. They can now choose to turn availability on.");
+      await setVolunteerVerification(userId, approve, !approve);
       await refresh();
+      setNotice(approve ? "Volunteer verified." : "Application rejected.");
     } catch (error) {
       setNotice(error.message || "Could not verify this volunteer.");
     } finally {
@@ -66,9 +66,11 @@ export default function AdminPage() {
                   <small>Registered: {formatDate(volunteer.created_at)}</small>
                   <small>Account reference: {volunteer.user_id.slice(0, 8)}…</small>
                 </div>
-                <button className="product-primary" disabled={busyId === volunteer.user_id} onClick={() => verifyVolunteer(volunteer.user_id)}>
+                <button className="product-primary" disabled={busyId === volunteer.user_id} onClick={() => reviewVolunteer(volunteer.user_id, true)}>
                   {busyId === volunteer.user_id ? "Verifying…" : "Verify volunteer"}
                 </button>
+                <button className="product-secondary" disabled={busyId === volunteer.user_id}
+                  onClick={() => reviewVolunteer(volunteer.user_id, false)}>Reject</button>
               </article>
             ))}
           </div>

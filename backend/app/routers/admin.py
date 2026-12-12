@@ -1,3 +1,4 @@
+from uuid import UUID
 import os
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -34,7 +35,7 @@ def list_pending_volunteers(
 ):
     return (
         db.query(VolunteerProfile)
-        .filter(VolunteerProfile.is_verified.is_(False))
+        .filter(VolunteerProfile.is_verified.is_(False), VolunteerProfile.is_rejected.is_(False))
         .order_by(VolunteerProfile.created_at.asc())
         .limit(200)
         .all()
@@ -43,25 +44,30 @@ def list_pending_volunteers(
 
 @router.put("/volunteers/{user_id}/verification", response_model=AdminVolunteerSummary)
 def update_volunteer_verification(
-    user_id: str,
+    user_id: UUID,
     payload: AdminVolunteerVerificationUpdate,
     user: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    if user_id == user["id"]:
+    if payload.reject and payload.is_verified:
+        raise HTTPException(422, "Choose verification or rejection.")
+    if user_id == UUID(user["id"]):
         raise HTTPException(status_code=400, detail="An admin cannot verify their own volunteer profile")
 
     profile = (
         db.query(VolunteerProfile)
-        .filter(VolunteerProfile.user_id == user_id)
+        .filter(VolunteerProfile.user_id == str(user_id))
+        .with_for_update()
         .first()
     )
     if profile is None:
         raise HTTPException(status_code=404, detail="Volunteer profile not found")
 
+    profile.is_rejected = payload.reject
     profile.is_verified = payload.is_verified
     if not payload.is_verified:
         profile.is_available = False
+        profile.latitude = profile.longitude = None
     db.commit()
     db.refresh(profile)
     return profile
