@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.models import SafetyReport
+from app.routers.assistance import router as assistance_router
 from app.routers.auth import router as auth_router
 from app.routers.safety_reports import (
     assess_photo_upload,
@@ -40,6 +41,7 @@ app.add_middleware(
 
 app.include_router(safety_reports_router)
 app.include_router(auth_router)
+app.include_router(assistance_router)
 
 
 class RouteReport(BaseModel):

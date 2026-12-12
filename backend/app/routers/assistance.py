@@ -1,0 +1,269 @@
+import json
+import os
+from urllib.error import HTTPError, URLError
+from urllib.request import Request as UrlRequest, urlopen
+
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from sqlalchemy import or_, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.database import SessionLocal
+from app.models import AssistanceRequest
+from app.schemas import (
+    AssistanceRequestCreate,
+    AssistanceRequestResponse,
+    OpenAssistanceRequestResponse,
+    VolunteerAccept,
+    VolunteerLocationUpdate,
+)
+
+load_dotenv()
+
+router = APIRouter(prefix="/assistance", tags=["Assistance Tracking"])
+ACTIVE_STATUSES = {"open", "accepted"}
+TERMINAL_STATUSES = {"completed", "cancelled", "unsuccessful"}
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def require_user(authorization: str | None = Header(default=None)) -> dict:
+    """Validate the caller's Supabase access token and return the Auth user."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Sign in to use assistance tracking")
+
+    base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    if not base_url or not anon_key:
+        raise HTTPException(status_code=503, detail="Supabase Auth is not configured")
+
+    token = authorization.split(" ", 1)[1].strip()
+    request = UrlRequest(
+        f"{base_url}/auth/v1/user",
+        headers={"apikey": anon_key, "Authorization": f"Bearer {token}"},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            user = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        if error.code in {400, 401, 403}:
+            raise HTTPException(status_code=401, detail="Your session is invalid or expired") from error
+        raise HTTPException(status_code=502, detail="Could not validate the signed-in user") from error
+    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=502, detail="Could not reach Supabase Auth") from error
+
+    if not user.get("id"):
+        raise HTTPException(status_code=401, detail="Your session is invalid or expired")
+    return user
+
+
+def _not_found():
+    raise HTTPException(status_code=404, detail="Assistance request not found")
+
+
+def _safe_commit(db: Session):
+    try:
+        db.commit()
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not update assistance request",
+        ) from error
+
+
+def _set_private_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.post("/", response_model=AssistanceRequestResponse, status_code=201)
+def create_request(
+    payload: AssistanceRequestCreate,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    request = AssistanceRequest(
+        requester_id=user["id"],
+        requester_message=payload.requester_message,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        status="open",
+    )
+    db.add(request)
+    _safe_commit(db)
+    db.refresh(request)
+    return request
+
+
+@router.get("/open", response_model=list[OpenAssistanceRequestResponse])
+def list_open_requests(
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    return (
+        db.query(AssistanceRequest)
+        .filter(
+            AssistanceRequest.status == "open",
+            AssistanceRequest.requester_id != user["id"],
+        )
+        .order_by(AssistanceRequest.created_at.asc())
+        .limit(100)
+        .all()
+    )
+
+
+@router.get("/mine", response_model=list[AssistanceRequestResponse])
+def list_my_requests(
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    return (
+        db.query(AssistanceRequest)
+        .filter(
+            or_(
+                AssistanceRequest.requester_id == user["id"],
+                AssistanceRequest.accepted_volunteer_id == user["id"],
+            )
+        )
+        .order_by(AssistanceRequest.created_at.desc())
+        .limit(100)
+        .all()
+    )
+
+
+@router.post("/{request_id}/accept", response_model=AssistanceRequestResponse)
+def accept_request(
+    request_id: int,
+    payload: VolunteerAccept,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    result = db.execute(
+        update(AssistanceRequest)
+        .where(
+            AssistanceRequest.id == request_id,
+            AssistanceRequest.status == "open",
+            AssistanceRequest.requester_id != user["id"],
+        )
+        .values(
+            status="accepted",
+            accepted_volunteer_id=user["id"],
+            volunteer_name=payload.volunteer_name,
+            volunteer_phone=payload.volunteer_phone,
+            volunteer_location_shared=False,
+            volunteer_latitude=None,
+            volunteer_longitude=None,
+        )
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        request = db.query(AssistanceRequest).filter(AssistanceRequest.id == request_id).first()
+        if request is None:
+            _not_found()
+        raise HTTPException(status_code=409, detail="This request is no longer open")
+    _safe_commit(db)
+    return db.query(AssistanceRequest).filter(AssistanceRequest.id == request_id).one()
+
+
+@router.put("/{request_id}/location", response_model=AssistanceRequestResponse)
+def update_volunteer_location(
+    request_id: int,
+    payload: VolunteerLocationUpdate,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    request = (
+        db.query(AssistanceRequest)
+        .filter(
+            AssistanceRequest.id == request_id,
+            AssistanceRequest.accepted_volunteer_id == user["id"],
+            AssistanceRequest.status == "accepted",
+        )
+        .first()
+    )
+    if request is None:
+        _not_found()
+    request.volunteer_location_shared = payload.consent
+    request.volunteer_latitude = payload.latitude if payload.consent else None
+    request.volunteer_longitude = payload.longitude if payload.consent else None
+    _safe_commit(db)
+    db.refresh(request)
+    return request
+
+
+def _close_request(request_id: int, user: dict, db: Session, new_status: str, actor: str):
+    if actor == "requester":
+        allowed_actor = AssistanceRequest.requester_id == user["id"]
+        allowed_status = AssistanceRequest.status.in_(["open", "accepted"])
+    else:
+        allowed_actor = AssistanceRequest.accepted_volunteer_id == user["id"]
+        allowed_status = AssistanceRequest.status == "accepted"
+    result = db.execute(
+        update(AssistanceRequest)
+        .where(AssistanceRequest.id == request_id, allowed_actor, allowed_status)
+        .values(
+            status=new_status,
+            volunteer_location_shared=False,
+            volunteer_latitude=None,
+            volunteer_longitude=None,
+        )
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        request = db.query(AssistanceRequest).filter(AssistanceRequest.id == request_id).first()
+        if request is None:
+            _not_found()
+        raise HTTPException(status_code=409, detail="This request can no longer be changed")
+    _safe_commit(db)
+    return db.query(AssistanceRequest).filter(AssistanceRequest.id == request_id).one()
+
+
+@router.post("/{request_id}/complete", response_model=AssistanceRequestResponse)
+def complete_request(
+    request_id: int,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    return _close_request(request_id, user, db, "completed", "volunteer")
+
+
+@router.post("/{request_id}/unsuccessful", response_model=AssistanceRequestResponse)
+def mark_unsuccessful(
+    request_id: int,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    return _close_request(request_id, user, db, "unsuccessful", "volunteer")
+
+
+@router.post("/{request_id}/cancel", response_model=AssistanceRequestResponse)
+def cancel_request(
+    request_id: int,
+    response: Response,
+    user: dict = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    _set_private_headers(response)
+    return _close_request(request_id, user, db, "cancelled", "requester")

@@ -28,3 +28,12 @@ export function assessDarkSpot(file) {
   data.append("file", file);
   return apiFetch("/assess-dark-spot", { method: "POST", body: data });
 }
+
+export const createAssistanceRequest = (request) => apiFetch("/assistance/", { method: "POST", body: JSON.stringify(request) });
+export const loadOpenAssistanceRequests = () => apiFetch("/assistance/open");
+export const loadMyAssistanceRequests = () => apiFetch("/assistance/mine");
+export const acceptAssistanceRequest = (id, volunteer) => apiFetch(`/assistance/${id}/accept`, { method: "POST", body: JSON.stringify(volunteer) });
+export const updateAssistanceLocation = (id, location) => apiFetch(`/assistance/${id}/location`, { method: "PUT", body: JSON.stringify(location) });
+export const completeAssistanceRequest = (id) => apiFetch(`/assistance/${id}/complete`, { method: "POST" });
+export const cancelAssistanceRequest = (id) => apiFetch(`/assistance/${id}/cancel`, { method: "POST" });
+export const markAssistanceUnsuccessful = (id) => apiFetch(`/assistance/${id}/unsuccessful`, { method: "POST" });

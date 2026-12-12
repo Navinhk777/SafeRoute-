@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.sql import func
 from app.database import Base
 
@@ -13,3 +13,22 @@ class SafetyReport(Base):
     longitude = Column(Float, nullable=False)
     severity = Column(Integer, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistanceRequest(Base):
+    __tablename__ = "assistance_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    requester_id = Column(Uuid(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False, index=True)
+    requester_message = Column(Text, nullable=False, default="I need assistance")
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    status = Column(String(20), nullable=False, default="open", index=True)
+    accepted_volunteer_id = Column(Uuid(as_uuid=False), ForeignKey("auth.users.id", ondelete="SET NULL"), nullable=True, index=True)
+    volunteer_name = Column(String(80), nullable=True)
+    volunteer_phone = Column(String(24), nullable=True)
+    volunteer_location_shared = Column(Boolean, nullable=False, default=False)
+    volunteer_latitude = Column(Float, nullable=True)
+    volunteer_longitude = Column(Float, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

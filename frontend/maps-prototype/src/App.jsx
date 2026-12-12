@@ -4,6 +4,7 @@ import SOS from "./SOS";
 import JourneyPlanner from "./pages/JourneyPlanner";
 import DashboardPage from "./pages/Dashboard";
 import ReportsPage from "./pages/Reports";
+import AssistancePage from "./pages/Assistance";
 import { loadReportTypes, loadSafetyReports } from "./api";
 import "./shell.css";
 
@@ -76,7 +77,7 @@ export default function App() {
   if (!session && !demoMode) return <AuthScreen onAuthenticated={onAuthenticated} onDemo={() => setDemoMode(true)} />;
 
   const email = session?.email || "Guest";
-  const pageTitle = { dashboard: "Overview", planner: "Plan a journey", reports: "Community map" }[page];
+  const pageTitle = { dashboard: "Overview", planner: "Plan a journey", reports: "Community map", assistance: "Assistance tracking" }[page];
   return (
     <div className="product-shell">
       <aside className="product-sidebar">
@@ -86,6 +87,7 @@ export default function App() {
           <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}><span>⌂</span>Overview</button>
           <button className={page === "planner" ? "active" : ""} onClick={() => setPage("planner")}><span>↗</span>Plan a journey</button>
           <button className={page === "reports" ? "active" : ""} onClick={() => setPage("reports")}><span>◎</span>Community map</button>
+          <button className={page === "assistance" ? "active" : ""} onClick={() => setPage("assistance")}><span>♡</span>Assistance</button>
         </nav>
         <div className="product-sidebar-bottom"><p><i /> Community observations help build a clearer picture.</p><button onClick={leaveAccount}>↪ &nbsp;{session ? "Sign out" : "Exit demo"}</button></div>
       </aside>
@@ -95,6 +97,7 @@ export default function App() {
         {page === "dashboard" && <DashboardPage email={email} reports={reports} setPage={setPage} />}
         {page === "planner" && <JourneyPlanner reports={reports} />}
         {page === "reports" && <ReportsPage reports={reports} reportTypes={reportTypes} typeError={typeError} onRetryTypes={refreshTypes} onRefresh={refreshReports} onSaved={refreshReports} />}
+        {page === "assistance" && <AssistancePage demoMode={demoMode} />}
         <footer className="product-footer"><span>SafeRoute · Bengaluru</span><span>Community safety estimates are not guarantees.</span></footer>
       </div>
       <SOS />

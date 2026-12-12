@@ -64,3 +64,86 @@ class SafetyReportResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class AssistanceRequestCreate(BaseModel):
+    requester_message: str = Field(default="I need assistance", min_length=1, max_length=300)
+    latitude: float = Field(ge=12.70, le=13.20)
+    longitude: float = Field(ge=77.30, le=77.90)
+
+    @field_validator("requester_message")
+    @classmethod
+    def clean_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Enter a short message")
+        return cleaned
+
+
+class VolunteerAccept(BaseModel):
+    volunteer_name: str = Field(min_length=1, max_length=80)
+    volunteer_phone: str = Field(min_length=8, max_length=24)
+
+    @field_validator("volunteer_name")
+    @classmethod
+    def clean_volunteer_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Enter your name")
+        return cleaned
+
+    @field_validator("volunteer_phone")
+    @classmethod
+    def validate_volunteer_phone(cls, value: str) -> str:
+        normalized = value.strip()
+        digits = "".join(character for character in normalized if character.isdigit())
+        if len(digits) < 8:
+            raise ValueError("Enter a reachable volunteer phone number")
+        return normalized
+
+
+class VolunteerLocationUpdate(BaseModel):
+    consent: bool
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def require_location_with_consent(self):
+        if self.consent and (self.latitude is None or self.longitude is None):
+            raise ValueError("Current coordinates are required when sharing location")
+        if self.consent and not (
+            12.70 <= self.latitude <= 13.20
+            and 77.30 <= self.longitude <= 77.90
+        ):
+            raise ValueError("Volunteer coordinates must be within the Bengaluru area")
+        return self
+
+
+class AssistanceRequestResponse(BaseModel):
+    id: int
+    requester_message: str
+    latitude: float
+    longitude: float
+    status: str
+    requester_id: str
+    accepted_volunteer_id: Optional[str]
+    volunteer_name: Optional[str]
+    volunteer_phone: Optional[str]
+    volunteer_location_shared: bool
+    volunteer_latitude: Optional[float]
+    volunteer_longitude: Optional[float]
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class OpenAssistanceRequestResponse(BaseModel):
+    id: int
+    requester_message: str
+    status: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True

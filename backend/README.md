@@ -16,6 +16,19 @@
    .\.venv\Scripts\python.exe -m uvicorn main:app --reload
    ```
 
+## Assistance tracking setup
+
+Before using the Assistance page, run [`migrations/20261212_assistance_tracking.sql`](migrations/20261212_assistance_tracking.sql)
+once in the Supabase project's SQL Editor. This creates the database table used
+by the feature. The backend requires a signed-in SafeRoute account for all
+assistance endpoints; demo mode cannot create or accept requests.
+
+The requester shares their current coordinates when creating a request.
+Accepting a request shares the volunteer's name and phone with that requester.
+The volunteer's live location is shared only after they press **Share my live
+location (consent)**, and can be stopped at any time. Completing, cancelling,
+or marking a request unsuccessful clears the volunteer location.
+
 Swagger UI is available at `http://127.0.0.1:8000/docs`.
 
 ## API endpoints
@@ -33,6 +46,12 @@ Swagger UI is available at `http://127.0.0.1:8000/docs`.
   reports from the database.
 - `POST /assess-dark-spot`: assess an uploaded JPG, PNG, or WEBP photo. Images
   are processed in memory and are not saved by this endpoint.
+- `POST /assistance/`, `GET /assistance/open`, and `GET /assistance/mine`:
+  create and view requests for signed-in users.
+- `POST /assistance/{id}/accept`, `PUT /assistance/{id}/location`,
+  `POST /assistance/{id}/complete`, `POST /assistance/{id}/unsuccessful`, and
+  `POST /assistance/{id}/cancel`: accept requests, share consented location,
+  and update the request status.
 
 Safety reports are anonymous, accept severity 1–5, use report type codes from
 `GET /safety-reports/types`, and are restricted to an approximate Bengaluru
