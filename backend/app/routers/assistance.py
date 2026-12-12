@@ -1,4 +1,5 @@
 import json
+import math
 import os
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UrlRequest, urlopen
@@ -24,6 +25,20 @@ load_dotenv()
 router = APIRouter(prefix="/assistance", tags=["Assistance Tracking"])
 ACTIVE_STATUSES = {"open", "accepted"}
 TERMINAL_STATUSES = {"completed", "cancelled", "unsuccessful"}
+VOLUNTEER_MATCH_RADIUS_KM = 5.0
+
+
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Return great-circle distance between two coordinates using Haversine."""
+    earth_radius_km = 6371.0
+    lat1_rad, lat2_rad = math.radians(lat1), math.radians(lat2)
+    delta_lat = math.radians(lat2 - lat1)
+    delta_lon = math.radians(lon2 - lon1)
+    value = (
+        math.sin(delta_lat / 2) ** 2
+        + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(delta_lon / 2) ** 2
+    )
+    return earth_radius_km * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
 
 
 def get_db():
@@ -128,16 +143,34 @@ def list_open_requests(
     _set_private_headers(response)
     if not _is_eligible_volunteer(db, user["id"]):
         return []
-    return (
+    profile = (
+        db.query(VolunteerProfile)
+        .filter(VolunteerProfile.user_id == user["id"])
+        .first()
+    )
+    if profile is None or profile.latitude is None or profile.longitude is None:
+        return []
+
+    requests = (
         db.query(AssistanceRequest)
         .filter(
             AssistanceRequest.status == "open",
             AssistanceRequest.requester_id != user["id"],
         )
         .order_by(AssistanceRequest.created_at.asc())
-        .limit(100)
+        .limit(500)
         .all()
     )
+    return [
+        request
+        for request in requests
+        if _distance_km(
+            profile.latitude,
+            profile.longitude,
+            request.latitude,
+            request.longitude,
+        ) <= VOLUNTEER_MATCH_RADIUS_KM
+    ]
 
 
 @router.get("/mine", response_model=list[AssistanceRequestResponse])
