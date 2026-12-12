@@ -164,6 +164,7 @@ class VolunteerProfileResponse(BaseModel):
 
 class AdminVolunteerSummary(BaseModel):
     user_id: str
+    email: Optional[str] = None
     is_available: bool
     is_verified: bool
     created_at: datetime
