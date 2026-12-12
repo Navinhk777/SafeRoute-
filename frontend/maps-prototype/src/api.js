@@ -39,9 +39,12 @@ export const cancelAssistanceRequest = (id) => apiFetch(`/assistance/${id}/cance
 export const markAssistanceUnsuccessful = (id) => apiFetch(`/assistance/${id}/unsuccessful`, { method: "POST" });
 
 export const loadVolunteerProfile = () => apiFetch("/volunteer/me");
-export const updateVolunteerAvailability = (is_available) => apiFetch("/volunteer/availability", {
+export const updateVolunteerAvailability = (is_available, location = null) => apiFetch("/volunteer/availability", {
   method: "PUT",
-  body: JSON.stringify({ is_available }),
+  body: JSON.stringify({
+    is_available,
+    ...(is_available && location ? location : {}),
+  }),
 });
 
  
