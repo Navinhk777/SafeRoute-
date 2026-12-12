@@ -147,3 +147,16 @@ class OpenAssistanceRequestResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+
+class VolunteerAvailabilityUpdate(BaseModel):
+    is_available: bool
+
+
+class VolunteerProfileResponse(BaseModel):
+    registered: bool
+    user_id: Optional[str] = None
+    is_available: bool = False
+    is_verified: bool = False
+    updated_at: Optional[datetime] = None
