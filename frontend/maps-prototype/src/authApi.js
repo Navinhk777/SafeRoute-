@@ -1,10 +1,10 @@
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
-async function sendCredentials(action, email, password) {
+async function sendCredentials(action, email, password, volunteerOptIn = false) {
   const response = await fetch(`${BACKEND}/auth/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, volunteer_opt_in: action === "register" && volunteerOptIn }),
   });
 
   const result = await response.json().catch(() => ({}));
@@ -16,8 +16,8 @@ async function sendCredentials(action, email, password) {
 }
 
 // The caller owns session handling; this module never stores tokens.
-export function register(email, password) {
-  return sendCredentials("register", email, password);
+export function register(email, password, volunteerOptIn = false) {
+  return sendCredentials("register", email, password, volunteerOptIn);
 }
 
 export function login(email, password) {
