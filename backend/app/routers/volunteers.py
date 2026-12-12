@@ -54,6 +54,8 @@ def update_my_volunteer_availability(
         )
 
     profile.is_available = payload.is_available
+    profile.latitude = payload.latitude if payload.is_available else None
+    profile.longitude = payload.longitude if payload.is_available else None
     db.commit()
     db.refresh(profile)
     return VolunteerProfileResponse(
