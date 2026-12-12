@@ -1,0 +1,64 @@
+import os
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.models import VolunteerProfile
+from app.routers.assistance import get_db, require_user
+from app.schemas import AdminVolunteerSummary, AdminVolunteerVerificationUpdate
+
+router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+def require_admin(user: dict = Depends(require_user)) -> dict:
+    allowed_emails = {
+        email.strip().lower()
+        for email in os.getenv("SAFEROUTE_ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
+    user_email = (user.get("email") or "").strip().lower()
+    if not allowed_emails or user_email not in allowed_emails:
+        raise HTTPException(status_code=403, detail="Admin access is not enabled for this account")
+    return user
+
+
+@router.get("/me")
+def admin_status(user: dict = Depends(require_admin)):
+    return {"is_admin": True}
+
+
+@router.get("/volunteers/pending", response_model=list[AdminVolunteerSummary])
+def list_pending_volunteers(
+    user: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(VolunteerProfile)
+        .filter(VolunteerProfile.is_verified.is_(False))
+        .order_by(VolunteerProfile.created_at.asc())
+        .limit(200)
+        .all()
+    )
+
+
+@router.put("/volunteers/{user_id}/verification", response_model=AdminVolunteerSummary)
+def update_volunteer_verification(
+    user_id: str,
+    payload: AdminVolunteerVerificationUpdate,
+    user: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    profile = (
+        db.query(VolunteerProfile)
+        .filter(VolunteerProfile.user_id == user_id)
+        .first()
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Volunteer profile not found")
+
+    profile.is_verified = payload.is_verified
+    if not payload.is_verified:
+        profile.is_available = False
+    db.commit()
+    db.refresh(profile)
+    return profile
