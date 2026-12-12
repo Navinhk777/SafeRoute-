@@ -32,3 +32,13 @@ class AssistanceRequest(Base):
     volunteer_longitude = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class VolunteerProfile(Base):
+    __tablename__ = "volunteer_profiles"
+
+    user_id = Column(Uuid(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), primary_key=True)
+    is_available = Column(Boolean, nullable=False, default=False, server_default="false")
+    is_verified = Column(Boolean, nullable=False, default=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
