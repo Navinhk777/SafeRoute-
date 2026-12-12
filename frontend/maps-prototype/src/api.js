@@ -43,3 +43,11 @@ export const updateVolunteerAvailability = (is_available) => apiFetch("/voluntee
   method: "PUT",
   body: JSON.stringify({ is_available }),
 });
+
+ 
+export const checkAdminAccess = () => apiFetch("/admin/me");
+export const loadPendingVolunteers = () => apiFetch("/admin/volunteers/pending");
+export const setVolunteerVerification = (userId, is_verified) => apiFetch(
+  `/admin/volunteers/${encodeURIComponent(userId)}/verification`,
+  { method: "PUT", body: JSON.stringify({ is_verified }) }
+);
