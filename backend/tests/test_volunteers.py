@@ -76,6 +76,33 @@ class VolunteerTests(unittest.TestCase):
         self.assertEqual(self.client.put(ME, json=DETAILS).status_code, 200)
         self.assertEqual(self.client.get(ME).json()["phone"], DETAILS["phone"])
 
+    def test_admin_review_requires_complete_profile(self):
+        with self.session() as db:
+            db.add(VolunteerProfile(user_id=OWNER))
+            db.commit()
+        pending = "/admin/volunteers/pending"
+        self.assertEqual(self.client.get(pending).status_code, 403)
+        self.user.update(id=OTHER, email="admin@example.test")
+        approve = dict(is_verified=True)
+        self.assertCountEqual(self.client.get(pending).json()[0]["incomplete_fields"],
+                              ["full_name", "phone", "area"])
+        self.assertEqual(self.client.put(ADMIN, json=approve).status_code, 422)
+        with self.session() as db:
+            profile = db.query(VolunteerProfile).one()
+            profile.full_name, profile.phone, profile.area = DETAILS["full_name"], "123", "  "
+            db.commit()
+        self.assertCountEqual(self.client.get(pending).json()[0]["incomplete_fields"], ["phone", "area"])
+        self.assertEqual(self.client.put(ADMIN, json=approve).status_code, 422)
+        self.user["id"] = OWNER
+        self.assertEqual(self.client.put(ME, json=dict(DETAILS, skills="")).status_code, 200)
+        self.user["id"] = OTHER
+        row = self.client.get(pending).json()[0]
+        self.assertEqual(row["incomplete_fields"], [])
+        for field in ("full_name", "phone", "area"):
+            self.assertEqual(row[field], DETAILS[field])
+        self.assertIn("skills", row)
+        self.assertEqual(self.client.put(ADMIN, json=approve).status_code, 200)
+
     def test_bad_input_and_protected_fields(self):
         for invalid in (dict(phone="123"), dict(full_name="  "), dict(area="x"),
                         dict(is_verified=True), dict(is_rejected=False), dict(user_id=OTHER),

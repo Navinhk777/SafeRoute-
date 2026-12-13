@@ -63,6 +63,9 @@ def update_volunteer_verification(
     if profile is None:
         raise HTTPException(status_code=404, detail="Volunteer profile not found")
 
+    if payload.is_verified and AdminVolunteerSummary.model_validate(profile).incomplete_fields:
+        raise HTTPException(422, "Incomplete profile. A valid full name, phone number and area are required.")
+
     profile.is_rejected = payload.reject
     profile.is_verified = payload.is_verified
     if not payload.is_verified:

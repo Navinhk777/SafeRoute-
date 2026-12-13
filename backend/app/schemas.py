@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, StrictBool, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, Field, ValidationError, computed_field, field_validator, model_validator
 from datetime import datetime
 from typing import Literal, Optional
 
@@ -179,6 +179,20 @@ class VolunteerProfileResponse(BaseModel):
 
 
 class AdminVolunteerSummary(BaseModel):
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    area: Optional[str] = None
+    skills: Optional[str] = None
+
+    @computed_field
+    @property
+    def incomplete_fields(self) -> list[str]:
+        try:
+            VolunteerDetails(full_name=self.full_name, phone=self.phone, area=self.area)
+        except ValidationError as exc:
+            return [error["loc"][0] for error in exc.errors()]
+        return []
+
     user_id: str
     email: Optional[str] = None
     is_available: bool

@@ -62,11 +62,22 @@ export default function AdminPage() {
             {volunteers.map((volunteer) => (
               <article className="admin-volunteer-row" key={volunteer.user_id}>
                 <div>
-                  <strong>{volunteer.email || "Email not available"}</strong>
+                  <strong>{volunteer.full_name?.trim() || "Name missing"}</strong>
+                  {volunteer.incomplete_fields?.length !== 0 && (
+                    <span className="admin-incomplete">
+                      Incomplete profile · Check {volunteer.incomplete_fields?.map(
+                        field => field === "full_name" ? "full name" : field
+                      ).join(", ") || "required details"}
+                    </span>
+                  )}
+                  <span>Phone: {volunteer.phone?.trim() || "Missing"}</span>
+                  <span>Area: {volunteer.area?.trim() || "Missing"}</span>
+                  <span>Skills: {volunteer.skills?.trim() || "None listed"}</span>
+                  <small>{volunteer.email || "Email not available"}</small>
                   <small>Registered: {formatDate(volunteer.created_at)}</small>
                   <small>Account reference: {volunteer.user_id.slice(0, 8)}…</small>
                 </div>
-                <button className="product-primary" disabled={busyId === volunteer.user_id} onClick={() => reviewVolunteer(volunteer.user_id, true)}>
+                <button className="product-primary" disabled={busyId === volunteer.user_id || volunteer.incomplete_fields?.length !== 0} onClick={() => reviewVolunteer(volunteer.user_id, true)}>
                   {busyId === volunteer.user_id ? "Verifying…" : "Verify volunteer"}
                 </button>
                 <button className="product-secondary" disabled={busyId === volunteer.user_id}
