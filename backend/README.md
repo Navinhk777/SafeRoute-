@@ -19,9 +19,19 @@
 ## Assistance tracking setup
 
 Before using the Assistance page, run [`migrations/20261212_assistance_tracking.sql`](migrations/20261212_assistance_tracking.sql)
-once in the Supabase project's SQL Editor. This creates the database table used
-by the feature. The backend requires a signed-in SafeRoute account for all
-assistance endpoints; demo mode cannot create or accept requests.
+and [`migrations/20261214_assistance_request_expiry.sql`](migrations/20261214_assistance_request_expiry.sql)
+once in the Supabase project's SQL Editor. These create and update the assistance table.
+The backend requires a signed-in SafeRoute account for all assistance endpoints;
+demo mode cannot create or accept requests. Apply the volunteer profile migrations
+listed in `docs/volunteers.md` as well.
+
+Open requests expire as unsuccessful after 10 minutes without acceptance by default.
+Set `ASSISTANCE_REQUEST_TTL_MINUTES` to change the response window; the backend
+checks for expiry every 30 seconds and when assistance requests are listed.
+Verified, available volunteers can enable browser SOS notifications while SafeRoute
+is open. Alerts show the request message, approximate distance and remaining time;
+the requester's exact coordinates stay private until acceptance. Browser notifications
+are not delivered when the browser is closed.
 
 The requester shares their current coordinates when creating a request.
 Accepting a request shares the volunteer's name and phone with that requester.
