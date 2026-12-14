@@ -156,3 +156,4 @@ def score_route(
 @app.post("/assess-dark-spot")
 async def assess_dark_spot_endpoint(file: UploadFile = File(...)):
     return await assess_photo_upload(file)
+
