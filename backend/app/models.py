@@ -38,6 +38,11 @@ class VolunteerProfile(Base):
     __tablename__ = "volunteer_profiles"
 
     user_id = Column(Uuid(as_uuid=False), primary_key=True)
+    full_name = Column(String(80))
+    phone = Column(String(16))
+    area = Column(String(80))
+    skills = Column(String(300))
+    is_rejected = Column(Boolean, nullable=False, default=False, server_default="false")
     email = Column(String(320), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
