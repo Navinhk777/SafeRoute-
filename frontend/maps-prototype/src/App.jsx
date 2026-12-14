@@ -117,30 +117,27 @@ export default function App() {
         );
 
         if (!("Notification" in window) || Notification.permission !== "granted") {
-          seenOpenRequestIds.current = null;
           return;
         }
         const profile = await loadVolunteerProfile();
         if (!active) return;
         if (!profile.registered || !profile.is_verified || !profile.is_available) {
-          seenOpenRequestIds.current = null;
           return;
         }
         const openRequests = await loadOpenAssistanceRequests();
         if (!active) return;
-        const currentIds = new Set(openRequests.map((request) => request.id));
-        if (seenOpenRequestIds.current !== null) {
-          for (const request of openRequests) {
-            if (seenOpenRequestIds.current.has(request.id)) continue;
-            const minutesRemaining = Math.max(1, Math.ceil((new Date(request.expires_at).getTime() - Date.now()) / 60000));
-            notify(
-              "SafeRoute SOS nearby",
-              `${request.requester_message} · about ${request.distance_km} km away · respond within ${minutesRemaining} minute${minutesRemaining === 1 ? "" : "s"}.`,
-              `saferoute-assistance-${request.id}`
-            );
-          }
+        const notifiedRequestIds = seenOpenRequestIds.current || new Set();
+        for (const request of openRequests) {
+          if (notifiedRequestIds.has(request.id)) continue;
+          const minutesRemaining = Math.max(1, Math.ceil((new Date(request.expires_at).getTime() - Date.now()) / 60000));
+          notify(
+            "SafeRoute SOS nearby",
+            `${request.requester_message} · about ${request.distance_km} km away · respond within ${minutesRemaining} minute${minutesRemaining === 1 ? "" : "s"}.`,
+            `saferoute-assistance-${request.id}`
+          );
+          notifiedRequestIds.add(request.id);
         }
-        seenOpenRequestIds.current = currentIds;
+        seenOpenRequestIds.current = notifiedRequestIds;
       } catch {
         // Notifications are best-effort; existing Assistance APIs remain the source of truth.
       } finally {
@@ -217,3 +214,4 @@ function readUserId() {
     return "";
   }
 }
+
