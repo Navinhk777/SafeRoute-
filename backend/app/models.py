@@ -24,6 +24,7 @@ class AssistanceRequest(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     status = Column(String(20), nullable=False, default="open", index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
     accepted_volunteer_id = Column(Uuid(as_uuid=False), nullable=True, index=True)
     volunteer_name = Column(String(80), nullable=True)
     volunteer_phone = Column(String(24), nullable=True)
@@ -38,6 +39,11 @@ class VolunteerProfile(Base):
     __tablename__ = "volunteer_profiles"
 
     user_id = Column(Uuid(as_uuid=False), primary_key=True)
+    full_name = Column(String(80))
+    phone = Column(String(16))
+    area = Column(String(80))
+    skills = Column(String(300))
+    is_rejected = Column(Boolean, nullable=False, default=False, server_default="false")
     email = Column(String(320), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)

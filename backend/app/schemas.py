@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, Field, ValidationError, computed_field, field_validator, model_validator
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 
 REPORT_TYPES = {
@@ -133,6 +133,7 @@ class AssistanceRequestResponse(BaseModel):
     volunteer_latitude: Optional[float]
     volunteer_longitude: Optional[float]
     created_at: datetime
+    expires_at: datetime
     updated_at: datetime
 
     class Config:
@@ -144,6 +145,8 @@ class OpenAssistanceRequestResponse(BaseModel):
     requester_message: str
     status: str
     created_at: datetime
+    expires_at: datetime
+    distance_km: float
 
     class Config:
         from_attributes = True
@@ -151,7 +154,8 @@ class OpenAssistanceRequestResponse(BaseModel):
 
 
 class VolunteerAvailabilityUpdate(BaseModel):
-    is_available: bool
+    model_config = ConfigDict(extra="forbid")
+    is_available: StrictBool
     latitude: Optional[float] = Field(default=None, ge=12.70, le=13.20)
     longitude: Optional[float] = Field(default=None, ge=77.30, le=77.90)
 
@@ -166,6 +170,11 @@ class VolunteerAvailabilityUpdate(BaseModel):
 
 class VolunteerProfileResponse(BaseModel):
     registered: bool
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    area: Optional[str] = None
+    skills: Optional[str] = None
+    approval_status: Literal["pending", "approved", "rejected"] = "pending"
     user_id: Optional[str] = None
     is_available: bool = False
     is_verified: bool = False
@@ -173,6 +182,20 @@ class VolunteerProfileResponse(BaseModel):
 
 
 class AdminVolunteerSummary(BaseModel):
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    area: Optional[str] = None
+    skills: Optional[str] = None
+
+    @computed_field
+    @property
+    def incomplete_fields(self) -> list[str]:
+        try:
+            VolunteerDetails(full_name=self.full_name, phone=self.phone, area=self.area)
+        except ValidationError as exc:
+            return [error["loc"][0] for error in exc.errors()]
+        return []
+
     user_id: str
     email: Optional[str] = None
     is_available: bool
@@ -185,4 +208,17 @@ class AdminVolunteerSummary(BaseModel):
 
 
 class AdminVolunteerVerificationUpdate(BaseModel):
-    is_verified: bool
+    is_verified: StrictBool
+    reject: StrictBool = False
+
+
+_SINGLE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029]+$"
+
+
+class VolunteerDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    full_name: str = Field(min_length=2, max_length=80, pattern=_SINGLE_LINE)
+    phone: str = Field(pattern=r"^\+?[0-9]{7,15}$")
+    area: str = Field(min_length=2, max_length=80, pattern=_SINGLE_LINE)
+    skills: str = Field(default="", max_length=300, pattern=r"^[^\x00]*$")

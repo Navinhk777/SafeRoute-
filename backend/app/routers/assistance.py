@@ -1,6 +1,7 @@
 import json
 import math
 import os
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UrlRequest, urlopen
 
@@ -26,6 +27,10 @@ router = APIRouter(prefix="/assistance", tags=["Assistance Tracking"])
 ACTIVE_STATUSES = {"open", "accepted"}
 TERMINAL_STATUSES = {"completed", "cancelled", "unsuccessful"}
 VOLUNTEER_MATCH_RADIUS_KM = 5.0
+try:
+    ASSISTANCE_REQUEST_TTL_MINUTES = max(1, int(os.getenv("ASSISTANCE_REQUEST_TTL_MINUTES", "10")))
+except ValueError:
+    ASSISTANCE_REQUEST_TTL_MINUTES = 10
 
 
 def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -113,6 +118,28 @@ def _set_private_headers(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
+def expire_open_assistance_requests(db: Session) -> int:
+    """Close unaccepted requests whose response window has elapsed."""
+    result = db.execute(
+        update(AssistanceRequest)
+        .where(
+            AssistanceRequest.status == "open",
+            AssistanceRequest.expires_at <= datetime.now(timezone.utc),
+        )
+        .values(
+            status="unsuccessful",
+            volunteer_location_shared=False,
+            volunteer_latitude=None,
+            volunteer_longitude=None,
+        )
+    )
+    if result.rowcount:
+        _safe_commit(db)
+    else:
+        db.rollback()
+    return result.rowcount or 0
+
+
 @router.post("/", response_model=AssistanceRequestResponse, status_code=201)
 def create_request(
     payload: AssistanceRequestCreate,
@@ -127,6 +154,7 @@ def create_request(
         latitude=payload.latitude,
         longitude=payload.longitude,
         status="open",
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=ASSISTANCE_REQUEST_TTL_MINUTES),
     )
     db.add(request)
     _safe_commit(db)
@@ -141,6 +169,7 @@ def list_open_requests(
     db: Session = Depends(get_db),
 ):
     _set_private_headers(response)
+    expire_open_assistance_requests(db)
     if not _is_eligible_volunteer(db, user["id"]):
         return []
     profile = (
@@ -161,16 +190,25 @@ def list_open_requests(
         .limit(500)
         .all()
     )
-    return [
-        request
-        for request in requests
-        if _distance_km(
+    nearby_requests = []
+    for request in requests:
+        distance_km = _distance_km(
             profile.latitude,
             profile.longitude,
             request.latitude,
             request.longitude,
-        ) <= VOLUNTEER_MATCH_RADIUS_KM
-    ]
+        )
+        if distance_km <= VOLUNTEER_MATCH_RADIUS_KM:
+            # Keep precise requester coordinates private until a volunteer accepts.
+            nearby_requests.append({
+                "id": request.id,
+                "requester_message": request.requester_message,
+                "status": request.status,
+                "created_at": request.created_at,
+                "expires_at": request.expires_at,
+                "distance_km": round(distance_km, 1),
+            })
+    return nearby_requests
 
 
 @router.get("/mine", response_model=list[AssistanceRequestResponse])
@@ -180,6 +218,7 @@ def list_my_requests(
     db: Session = Depends(get_db),
 ):
     _set_private_headers(response)
+    expire_open_assistance_requests(db)
     return (
         db.query(AssistanceRequest)
         .filter(
@@ -213,6 +252,7 @@ def accept_request(
         .where(
             AssistanceRequest.id == request_id,
             AssistanceRequest.status == "open",
+            AssistanceRequest.expires_at > datetime.now(timezone.utc),
             AssistanceRequest.requester_id != user["id"],
         )
         .values(
