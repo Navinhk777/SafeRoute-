@@ -133,6 +133,7 @@ class AssistanceRequestResponse(BaseModel):
     volunteer_latitude: Optional[float]
     volunteer_longitude: Optional[float]
     created_at: datetime
+    expires_at: datetime
     updated_at: datetime
 
     class Config:
@@ -144,6 +145,8 @@ class OpenAssistanceRequestResponse(BaseModel):
     requester_message: str
     status: str
     created_at: datetime
+    expires_at: datetime
+    distance_km: float
 
     class Config:
         from_attributes = True

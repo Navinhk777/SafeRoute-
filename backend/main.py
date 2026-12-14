@@ -1,4 +1,7 @@
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager, suppress
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, UploadFile
@@ -6,8 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.database import SessionLocal
 from app.models import SafetyReport
-from app.routers.assistance import router as assistance_router
+from app.routers.assistance import (
+    expire_open_assistance_requests,
+    router as assistance_router,
+)
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.volunteers import router as volunteers_router
@@ -19,10 +26,45 @@ from app.routers.safety_reports import (
 from safety_scoring import calculate_route_safety
 
 
+logger = logging.getLogger(__name__)
+
+
+def _expire_assistance_requests_once() -> None:
+    db = SessionLocal()
+    try:
+        expired_count = expire_open_assistance_requests(db)
+        if expired_count:
+            logger.info("Expired %s unanswered assistance requests", expired_count)
+    finally:
+        db.close()
+
+
+async def _expire_assistance_requests_periodically() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(_expire_assistance_requests_once)
+        except Exception:
+            logger.exception("Could not expire unanswered assistance requests")
+        await asyncio.sleep(30)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(_expire_assistance_requests_periodically())
+    app.state.assistance_expiry_task = task
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
 app = FastAPI(
     title="SafeRoute AI Safety API",
     description="Route safety scoring service",
     version="1.0",
+    lifespan=lifespan,
 )
 
 cors_origins = [
@@ -114,3 +156,4 @@ def score_route(
 @app.post("/assess-dark-spot")
 async def assess_dark_spot_endpoint(file: UploadFile = File(...)):
     return await assess_photo_upload(file)
+

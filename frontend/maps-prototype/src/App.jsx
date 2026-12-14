@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthScreen from "./pages/AuthScreen";
 import SOS from "./SOS";
 import JourneyPlanner from "./pages/JourneyPlanner";
@@ -6,7 +6,14 @@ import DashboardPage from "./pages/Dashboard";
 import ReportsPage from "./pages/Reports";
 import AssistancePage from "./pages/Assistance";
 import AdminPage from "./pages/Admin";
-import { checkAdminAccess, loadReportTypes, loadSafetyReports } from "./api";
+import {
+  checkAdminAccess,
+  loadMyAssistanceRequests,
+  loadOpenAssistanceRequests,
+  loadReportTypes,
+  loadSafetyReports,
+  loadVolunteerProfile,
+} from "./api";
 import "./shell.css";
 
 const TOKEN_KEY = "saferoute.accessToken";
@@ -24,6 +31,8 @@ export default function App() {
   const [savedReports, setReports] = useState([]);
   const [reportError, setReportError] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const seenOpenRequestIds = useRef(null);
+  const previousMyRequestStatuses = useRef(new Map());
 
   const reports = useMemo(() => savedReports.map(report => ({
     ...report,
@@ -68,6 +77,81 @@ export default function App() {
       refreshTypes();
     }
   }, [session, demoMode, refreshReports, refreshTypes]);
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+    if (!session || demoMode) {
+      seenOpenRequestIds.current = null;
+      previousMyRequestStatuses.current = new Map();
+      return undefined;
+    }
+
+    const notify = (title, body, tag) => {
+      try {
+        const notification = new Notification(title, { body, tag, icon: "/favicon.svg" });
+        notification.onclick = () => {
+          setPage("assistance");
+          window.focus();
+          notification.close();
+        };
+      } catch {
+        // The Assistance page still shows the request or its final status.
+      }
+    };
+
+    async function checkAssistanceNotifications() {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const mine = await loadMyAssistanceRequests();
+        if (!active) return;
+        const previousStatuses = previousMyRequestStatuses.current;
+        for (const request of mine) {
+          if (request.requester_id === readUserId() && previousStatuses.get(request.id) === "open" && request.status === "unsuccessful" && "Notification" in window && Notification.permission === "granted") {
+            notify("SafeRoute request expired", "No volunteer accepted within the response window. Your request expired; open Assistance to check its status.", `saferoute-expired-${request.id}`);
+          }
+        }
+        previousMyRequestStatuses.current = new Map(
+          mine.filter((request) => request.requester_id === readUserId()).map((request) => [request.id, request.status])
+        );
+
+        if (!("Notification" in window) || Notification.permission !== "granted") {
+          return;
+        }
+        const profile = await loadVolunteerProfile();
+        if (!active) return;
+        if (!profile.registered || !profile.is_verified || !profile.is_available) {
+          return;
+        }
+        const openRequests = await loadOpenAssistanceRequests();
+        if (!active) return;
+        const notifiedRequestIds = seenOpenRequestIds.current || new Set();
+        for (const request of openRequests) {
+          if (notifiedRequestIds.has(request.id)) continue;
+          const minutesRemaining = Math.max(1, Math.ceil((new Date(request.expires_at).getTime() - Date.now()) / 60000));
+          notify(
+            "SafeRoute SOS nearby",
+            `${request.requester_message} · about ${request.distance_km} km away · respond within ${minutesRemaining} minute${minutesRemaining === 1 ? "" : "s"}.`,
+            `saferoute-assistance-${request.id}`
+          );
+          notifiedRequestIds.add(request.id);
+        }
+        seenOpenRequestIds.current = notifiedRequestIds;
+      } catch {
+        // Notifications are best-effort; existing Assistance APIs remain the source of truth.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    checkAssistanceNotifications();
+    const timer = window.setInterval(checkAssistanceNotifications, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [session, demoMode]);
 
   function onAuthenticated(result, email) {
     localStorage.setItem(TOKEN_KEY, result.access_token);
@@ -119,3 +203,15 @@ export default function App() {
     </div>
   );
 }
+
+function readUserId() {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return "";
+    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(encoded)).sub || "";
+  } catch {
+    return "";
+  }
+}
+
