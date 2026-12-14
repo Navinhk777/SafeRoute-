@@ -24,6 +24,7 @@ class AssistanceRequest(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     status = Column(String(20), nullable=False, default="open", index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
     accepted_volunteer_id = Column(Uuid(as_uuid=False), nullable=True, index=True)
     volunteer_name = Column(String(80), nullable=True)
     volunteer_phone = Column(String(24), nullable=True)
