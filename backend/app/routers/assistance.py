@@ -247,6 +247,52 @@ def accept_request(
             status_code=403,
             detail="Only verified, available volunteers can accept assistance requests",
         )
+    volunteer_profile = (
+        db.query(VolunteerProfile)
+        .filter(VolunteerProfile.user_id == user["id"])
+        .first()
+    )
+    if (
+        volunteer_profile is None
+        or volunteer_profile.latitude is None
+        or volunteer_profile.longitude is None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="A saved volunteer location is required to accept nearby requests",
+        )
+
+    assistance_request = (
+        db.query(AssistanceRequest)
+        .filter(
+            AssistanceRequest.id == request_id,
+            AssistanceRequest.status == "open",
+            AssistanceRequest.expires_at > datetime.now(timezone.utc),
+        )
+        .first()
+    )
+    if assistance_request is None:
+        existing_request = (
+            db.query(AssistanceRequest)
+            .filter(AssistanceRequest.id == request_id)
+            .first()
+        )
+        if existing_request is None:
+            _not_found()
+        raise HTTPException(status_code=409, detail="This request is no longer open")
+
+    distance_km = _distance_km(
+        volunteer_profile.latitude,
+        volunteer_profile.longitude,
+        assistance_request.latitude,
+        assistance_request.longitude,
+    )
+    if distance_km > VOLUNTEER_MATCH_RADIUS_KM:
+        raise HTTPException(
+            status_code=403,
+            detail="You must be within 5 km of the request to accept it",
+        )
+
     result = db.execute(
         update(AssistanceRequest)
         .where(
@@ -264,6 +310,7 @@ def accept_request(
             volunteer_latitude=None,
             volunteer_longitude=None,
         )
+        .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
         db.rollback()
@@ -361,3 +408,4 @@ def cancel_request(
 ):
     _set_private_headers(response)
     return _close_request(request_id, user, db, "cancelled", "requester")
+
